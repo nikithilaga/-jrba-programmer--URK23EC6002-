@@ -1,7 +1,9 @@
 """Task 3 - command-line tool for Vaigai Parcel Service."""
+import argparse
 import csv
+import sys
 
-from models import Hub, make_parcel
+from models import SERVICE_CLASSES, Hub, make_parcel
 
 HUB_NAME = "Tiruchirappalli"
 FIELD_COUNT = 5                     # parcel_id, sender, destination, weight_kg, service
@@ -48,3 +50,58 @@ def _add_booking(hub, row):
     except ValueError as error:
         return str(error)
     return None
+
+
+# AI-assisted (Claude), checked by me
+def count_by_service(hub):
+    """Return {service: count} for every known service (zero included), sorted A-Z."""
+    counts = {service: 0 for service in sorted(SERVICE_CLASSES)}
+    for parcel in hub:
+        counts[parcel.service] += 1
+    return counts
+
+
+def run_summary(args):
+    """Print the 4-line summary of a bookings file and return exit code 0."""
+    hub, rejected = load_bookings(args.bookings)
+    by_service = ", ".join(f"{service}={count}" for service, count in count_by_service(hub).items())
+    print(f"Valid bookings: {len(hub)}")
+    print(f"Rejected rows: {len(rejected)}")
+    print(f"Total charge: Rs {hub.total_revenue()}")
+    print(f"By service: {by_service}")
+    return 0
+
+
+# AI-assisted (Claude), checked by me
+def build_parser():
+    """Return the argparse parser with the summary, export and route commands."""
+    parser = argparse.ArgumentParser(prog="vps.py", description="Vaigai Parcel Service tool")
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    summary = commands.add_parser("summary", help="check a bookings CSV and print totals")
+    summary.add_argument("bookings", help="path to the bookings CSV file")
+    summary.set_defaults(handler=run_summary)
+    return parser
+
+
+# AI-assisted (Claude), checked by me
+def main(argv=None):
+    """Run the command in argv (or sys.argv) and return the exit code."""
+    parser = build_parser()
+    try:
+        args = parser.parse_args(argv)
+    except SystemExit as exit_request:               # bad arguments or --help: argparse has printed
+        return exit_request.code                     # its message; return the code, never exit here
+    try:
+        return args.handler(args)
+    except FileNotFoundError as error:
+        print(f"Error: file not found: {error.filename}", file=sys.stderr)
+    except ValueError as error:                      # e.g. "Unknown town: Trichy" from shortest_route
+        print(f"Error: {error}", file=sys.stderr)
+    except OSError as error:                         # e.g. a folder given instead of a file
+        print(f"Error: cannot use {error.filename}: {error.strerror}", file=sys.stderr)
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
