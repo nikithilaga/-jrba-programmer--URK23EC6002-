@@ -5,9 +5,11 @@ import json
 import sys
 from pathlib import Path
 
+from algorithms import build_graph, shortest_route
 from models import SERVICE_CLASSES, Hub, make_parcel
 
 HUB_NAME = "Tiruchirappalli"
+DEFAULT_ROADS = "data/roads.csv"
 FIELD_COUNT = 5                     # parcel_id, sender, destination, weight_kg, service
 
 
@@ -55,6 +57,27 @@ def _add_booking(hub, row):
 
 
 # AI-assisted (Claude), checked by me
+def load_roads(path):
+    """Return the road graph from a roads CSV (from,to,km); a bad row raises ValueError."""
+    rows = []
+    with open(path, newline="", encoding="utf-8") as roads_file:
+        reader = csv.reader(roads_file)
+        next(reader, None)                           # line 1 is the header
+        for row in reader:
+            if _is_blank(row):
+                continue
+            values = [value.strip() for value in row]
+            if len(values) != 3:
+                raise ValueError(f"{path} line {reader.line_num}: expected 3 values, got {len(values)}")
+            try:
+                float(values[2])
+            except ValueError:
+                raise ValueError(f"{path} line {reader.line_num}: km is not a number: {values[2]!r}") from None
+            rows.append(tuple(values))
+    return build_graph(rows)
+
+
+# AI-assisted (Claude), checked by me
 def count_by_service(hub):
     """Return {service: count} for every known service (zero included), sorted A-Z."""
     counts = {service: 0 for service in sorted(SERVICE_CLASSES)}
@@ -92,6 +115,17 @@ def run_export(args):
     return 0
 
 
+def run_route(args):
+    """Print the shortest route between two towns and return exit code 0."""
+    graph = load_roads(args.roads)
+    total_km, path = shortest_route(graph, args.start, args.end)   # ValueError for unknown town
+    if total_km is None:
+        print(f"No route from {args.start} to {args.end}")
+    else:
+        print(f"{' -> '.join(path)} ({total_km} km)")
+    return 0
+
+
 # AI-assisted (Claude), checked by me
 def build_parser():
     """Return the argparse parser with the summary, export and route commands."""
@@ -106,6 +140,12 @@ def build_parser():
     export.add_argument("bookings", help="path to the bookings CSV file")
     export.add_argument("output", help="path of the JSON file to write")
     export.set_defaults(handler=run_export)
+
+    route = commands.add_parser("route", help="find the shortest van route between two towns")
+    route.add_argument("start", metavar="from", help="starting town")
+    route.add_argument("end", metavar="to", help="destination town")
+    route.add_argument("--roads", default=DEFAULT_ROADS, help=f"roads CSV file (default: {DEFAULT_ROADS})")
+    route.set_defaults(handler=run_route)
     return parser
 
 
