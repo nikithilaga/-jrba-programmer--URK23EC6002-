@@ -223,3 +223,102 @@ def test_hub_iteration_and_parcels_for_keep_order():
     assert [p.parcel_id for p in hub.parcels_for("Madurai")] == ["VPS1001", "VPS1011"]
     assert hub.parcels_for("Chennai") == []
     assert models.Hub("Empty").count_by_status() == {} and models.Hub("Empty").total_revenue() == 0
+
+
+# ---------- Task 3: vps.py ----------
+
+def test_load_bookings_official_file():
+    hub, rejected = vps.load_bookings("data/bookings.csv")
+    assert len(hub) == 11
+    assert [row["line"] for row in rejected] == [5, 9, 10, 12, 13, 18, 20]
+    reasons = [row["reason"] for row in rejected]
+    assert reasons[0] == "weight is not a number: ''"
+    assert reasons[1] == "Duplicate parcel id: VPS1002"
+    assert "35" in reasons[2]
+    assert reasons[3] == "Unknown service: overnight"
+    assert "VP1010" in reasons[4]
+    assert "-2" in reasons[5]
+    assert reasons[6] == "expected 5 values, got 3"
+
+
+def test_load_bookings_strips_spaces():
+    hub, _ = vps.load_bookings("data/bookings.csv")
+    assert hub.find("VPS1003").sender == "Arul Pharma"
+    assert hub.find("VPS1011").weight_kg == 9.1
+    assert hub.find("VPS1006").service == "express"
+
+
+# AI-assisted (Claude), checked by me
+def test_load_bookings_counts_blank_lines(tmp_path):
+    bookings = tmp_path / "b.csv"
+    bookings.write_text("parcel_id,sender,destination,weight_kg,service\n"
+                        "\n\n"
+                        "VPS1001,A,B,abc,standard\n"
+                        "   \n"
+                        "VPS1002,A,B,1,standard,extra\n", encoding="utf-8")
+    hub, rejected = vps.load_bookings(bookings)
+    assert len(hub) == 0
+    assert rejected == [{"line": 4, "reason": "weight is not a number: 'abc'"},
+                        {"line": 6, "reason": "expected 5 values, got 6"}]
+
+
+def test_summary_prints_exactly_four_lines(capsys):
+    assert vps.main(["summary", "data/bookings.csv"]) == 0
+    assert capsys.readouterr().out == ("Valid bookings: 11\n"
+                                       "Rejected rows: 7\n"
+                                       "Total charge: Rs 2085\n"
+                                       "By service: express=4, fragile=3, standard=4\n")
+
+
+def test_summary_shows_services_with_zero(tmp_path, capsys):
+    bookings = tmp_path / "one.csv"
+    bookings.write_text("parcel_id,sender,destination,weight_kg,service\n"
+                        "VPS1001,A,Madurai,2.5,standard\n", encoding="utf-8")
+    assert vps.main(["summary", str(bookings)]) == 0
+    assert capsys.readouterr().out.splitlines()[-1] == "By service: express=0, fragile=0, standard=1"
+
+
+# AI-assisted (Claude), checked by me
+def test_export_writes_json_and_creates_folder(tmp_path, capsys):
+    import json
+    output = tmp_path / "new_folder" / "report.json"
+    assert vps.main(["export", "data/bookings.csv", str(output)]) == 0
+    assert capsys.readouterr().out == f"Wrote {output} (11 parcels)\n"
+    report = json.loads(output.read_text(encoding="utf-8"))
+    assert list(report) == ["valid_count", "rejected", "total_charge", "parcels"]
+    assert report["valid_count"] == 11 and report["total_charge"] == 2085
+    assert len(report["rejected"]) == 7
+    assert report["parcels"][0] == {"parcel_id": "VPS1001", "sender": "Sri Ganesh Stores",
+                                    "destination": "Madurai", "service": "standard",
+                                    "weight_kg": 2.5, "charge": 100}
+    assert report["parcels"][2]["sender"] == "Arul Pharma"
+
+
+@pytest.mark.parametrize("start, end, expected", [
+    ("Tiruchirappalli", "Madurai", "Tiruchirappalli -> Dindigul -> Madurai (165 km)\n"),
+    ("Tiruchirappalli", "Rameswaram", "No route from Tiruchirappalli to Rameswaram\n"),
+])
+def test_route_command_output(capsys, start, end, expected):
+    assert vps.main(["route", start, end]) == 0
+    assert capsys.readouterr().out == expected
+
+
+def test_route_unknown_town_goes_to_stderr(capsys):
+    assert vps.main(["route", "Trichy", "Madurai"]) == 1
+    captured = capsys.readouterr()
+    assert captured.err == "Error: Unknown town: Trichy\n"
+    assert captured.out == ""
+
+
+@pytest.mark.parametrize("argv", [["summary", "missing.csv"],
+                                  ["export", "missing.csv", "out/x.json"],
+                                  ["route", "Karur", "Madurai", "--roads", "missing.csv"]])
+def test_missing_file_error(capsys, argv):
+    assert vps.main(argv) == 1
+    assert capsys.readouterr().err == "Error: file not found: missing.csv\n"
+
+
+def test_bad_arguments_return_exit_code_not_traceback(capsys):
+    assert vps.main([]) == 2
+    assert vps.main(["summary"]) == 2
+    assert "usage:" in capsys.readouterr().err
