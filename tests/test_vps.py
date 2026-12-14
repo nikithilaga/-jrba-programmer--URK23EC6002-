@@ -357,3 +357,14 @@ def test_add_line_starts_new_list_each_time():
     assert first == [{"description": "Parcel VPS1001", "amount": 100}]   # first is not changed later
     existing = [{"description": "Old", "amount": 1}]
     assert billing.add_line("New", 2, existing) is existing and len(existing) == 2
+
+
+@pytest.mark.parametrize("amounts, expected", [
+    ([3000, 2500], {"subtotal": 5500, "discount": 275, "gst": 940, "total": 6165}),
+    ([4000], {"subtotal": 4000, "discount": 0, "gst": 720, "total": 4720}),
+    ([], {"subtotal": 0, "discount": 0, "gst": 0, "total": 0}),
+    ([15000, 5000], {"subtotal": 20000, "discount": 2000, "gst": 3240, "total": 21240}),
+])
+def test_invoice_total_counts_every_line(amounts, expected):
+    lines = [{"amount": amount} for amount in amounts]
+    assert billing.invoice_total(lines) == expected
