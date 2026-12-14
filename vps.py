@@ -1,7 +1,9 @@
 """Task 3 - command-line tool for Vaigai Parcel Service."""
 import argparse
 import csv
+import json
 import sys
+from pathlib import Path
 
 from models import SERVICE_CLASSES, Hub, make_parcel
 
@@ -73,6 +75,24 @@ def run_summary(args):
 
 
 # AI-assisted (Claude), checked by me
+def run_export(args):
+    """Write the bookings report as JSON (creating the folder) and return exit code 0."""
+    hub, rejected = load_bookings(args.bookings)
+    report = {
+        "valid_count": len(hub),
+        "rejected": rejected,
+        "total_charge": hub.total_revenue(),
+        "parcels": [parcel.to_dict() for parcel in hub],     # file order
+    }
+    output_path = Path(args.output)
+    output_path.parent.mkdir(parents=True, exist_ok=True)  # e.g. creates out/ if missing
+    with open(output_path, "w", encoding="utf-8") as output_file:
+        json.dump(report, output_file, indent=2)
+    print(f"Wrote {args.output} ({len(hub)} parcels)")
+    return 0
+
+
+# AI-assisted (Claude), checked by me
 def build_parser():
     """Return the argparse parser with the summary, export and route commands."""
     parser = argparse.ArgumentParser(prog="vps.py", description="Vaigai Parcel Service tool")
@@ -81,6 +101,11 @@ def build_parser():
     summary = commands.add_parser("summary", help="check a bookings CSV and print totals")
     summary.add_argument("bookings", help="path to the bookings CSV file")
     summary.set_defaults(handler=run_summary)
+
+    export = commands.add_parser("export", help="write a JSON report of a bookings CSV")
+    export.add_argument("bookings", help="path to the bookings CSV file")
+    export.add_argument("output", help="path of the JSON file to write")
+    export.set_defaults(handler=run_export)
     return parser
 
 
