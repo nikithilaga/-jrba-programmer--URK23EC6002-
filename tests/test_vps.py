@@ -322,3 +322,10 @@ def test_bad_arguments_return_exit_code_not_traceback(capsys):
     assert vps.main([]) == 2
     assert vps.main(["summary"]) == 2
     assert "usage:" in capsys.readouterr().err
+
+
+# ---------- Task 4: billing.py (one test per bug, written before each fix) ----------
+
+@pytest.mark.parametrize("weight, expected", [(2.3, 3), (0.2, 1), (4, 4), (0.01, 1), (29.0001, 30)])
+def test_round_up_kg_always_rounds_up_minimum_1(weight, expected):
+    assert billing.round_up_kg(weight) == expected
