@@ -329,3 +329,12 @@ def test_bad_arguments_return_exit_code_not_traceback(capsys):
 @pytest.mark.parametrize("weight, expected", [(2.3, 3), (0.2, 1), (4, 4), (0.01, 1), (29.0001, 30)])
 def test_round_up_kg_always_rounds_up_minimum_1(weight, expected):
     assert billing.round_up_kg(weight) == expected
+
+
+@pytest.mark.parametrize("actual, l, w, h, expected", [
+    (2, 40, 30, 20, 5),        # volumetric 4.8 kg is higher -> 5
+    (7.2, 10, 10, 10, 8),      # actual 7.2 kg is higher -> 8
+    (3, 50, 10, 10, 3),        # volumetric exactly 1.0 kg, actual 3 kg is higher -> 3
+])
+def test_chargeable_weight_uses_higher_weight(actual, l, w, h, expected):
+    assert billing.chargeable_weight(actual, l, w, h) == expected
