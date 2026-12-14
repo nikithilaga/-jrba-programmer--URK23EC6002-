@@ -51,3 +51,61 @@ class Parcel:
     def billable_kg(self):
         """Return the weight rounded UP to the next whole kg, with a minimum of 1 kg."""
         return max(1, math.ceil(self.weight_kg))
+
+    def charge(self):
+        """Return the charge in rupees; every subclass must override this."""
+        raise NotImplementedError(f"{type(self).__name__} must define charge()")
+
+
+# AI-assisted (Claude), checked by me
+class StandardParcel(Parcel):
+    """Standard service: Rs 40 + Rs 20 per billable kg (the only place this price is written)."""
+
+    service = "standard"
+    BASE_FEE = 40
+    PER_KG = 20
+
+    def charge(self):
+        """Return 40 + 20 x billable kg."""
+        return self.BASE_FEE + self.PER_KG * self.billable_kg()
+
+
+class ExpressParcel(Parcel):
+    """Express service: Rs 60 + Rs 30 per billable kg."""
+
+    service = "express"
+    BASE_FEE = 60
+    PER_KG = 30
+
+    def charge(self):
+        """Return 60 + 30 x billable kg."""
+        return self.BASE_FEE + self.PER_KG * self.billable_kg()
+
+
+class FragileParcel(StandardParcel):
+    """Fragile service: the standard charge plus Rs 25 handling."""
+
+    service = "fragile"
+    HANDLING_FEE = 25
+
+    def charge(self):
+        """Return the standard charge (from StandardParcel) + 25."""
+        return super().charge() + self.HANDLING_FEE
+
+
+# Look-up table instead of an if-else chain: adding a service means adding one line here
+SERVICE_CLASSES = {
+    StandardParcel.service: StandardParcel,
+    ExpressParcel.service: ExpressParcel,
+    FragileParcel.service: FragileParcel,
+}
+
+
+# AI-assisted (Claude), checked by me
+def make_parcel(parcel_id, sender, destination, weight_kg, service):
+    """Return a parcel of the right subclass; the service name ignores case and spaces."""
+    name = str(service).strip()                      # " EXPRESS " -> "EXPRESS"
+    parcel_class = SERVICE_CLASSES.get(name.lower())
+    if parcel_class is None:
+        raise ValueError(f"Unknown service: {name}")
+    return parcel_class(parcel_id, sender, destination, weight_kg)
