@@ -51,3 +51,26 @@ def _merge(left, right, key):
     merged.extend(left[i:])
     merged.extend(right[j:])
     return merged
+
+
+# AI-assisted (Claude), checked by me
+def find_duplicates(ids):
+    """Return the ids that appear more than once, each listed once, sorted A-Z."""
+    seen = set()
+    repeated = set()
+    for parcel_id in ids:                   # one pass, O(1) set look-ups -> O(n)
+        if parcel_id in seen:
+            repeated.add(parcel_id)
+        else:
+            seen.add(parcel_id)
+    return merge_sort(repeated)
+
+
+# AI-assisted (Claude), checked by me
+def top_k_heaviest(parcels, k):
+    """Return the ids of the k heaviest (id, weight) pairs, heaviest first, ties by smaller id."""
+    if k <= 0:
+        return []
+    # Sort key: heaviest first (negative weight), then smaller id first on equal weight
+    ranked = merge_sort(parcels, key=lambda parcel: (-parcel[1], parcel[0]))
+    return [parcel_id for parcel_id, _ in ranked[:k]]   # slicing past the end returns all
