@@ -343,3 +343,8 @@ def test_chargeable_weight_uses_higher_weight(actual, l, w, h, expected):
 @pytest.mark.parametrize("text, expected", [("Rs 1,250", 1250), (" 980 ", 980), ("Rs 1,25,000", 125000)])
 def test_parse_amount_handles_commas_and_spaces(text, expected):
     assert billing.parse_amount(text) == expected
+
+
+@pytest.mark.parametrize("amount, expected", [(4999, 0), (5000, 5), (19999, 5), (20000, 10), (0, 0), (50000, 10)])
+def test_discount_percent_includes_slab_amount(amount, expected):
+    assert billing.discount_percent(amount) == expected
