@@ -338,3 +338,8 @@ def test_round_up_kg_always_rounds_up_minimum_1(weight, expected):
 ])
 def test_chargeable_weight_uses_higher_weight(actual, l, w, h, expected):
     assert billing.chargeable_weight(actual, l, w, h) == expected
+
+
+@pytest.mark.parametrize("text, expected", [("Rs 1,250", 1250), (" 980 ", 980), ("Rs 1,25,000", 125000)])
+def test_parse_amount_handles_commas_and_spaces(text, expected):
+    assert billing.parse_amount(text) == expected
