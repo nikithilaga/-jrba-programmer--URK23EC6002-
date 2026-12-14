@@ -153,3 +153,47 @@ def make_parcel(parcel_id, sender, destination, weight_kg, service):
     if parcel_class is None:
         raise ValueError(f"Unknown service: {name}")
     return parcel_class(parcel_id, sender, destination, weight_kg)
+
+
+# AI-assisted (Claude), checked by me
+class Hub:
+    """A VPS hub that stores parcels by parcel_id, in the order they were added."""
+
+    def __init__(self, name):
+        self.name = name
+        self._parcels = {}                           # dict keeps insertion order (Python 3.7+)
+
+    def add(self, parcel):
+        """Add a parcel; a repeated parcel_id raises ValueError."""
+        if parcel.parcel_id in self._parcels:
+            raise ValueError(f"Duplicate parcel id: {parcel.parcel_id}")
+        self._parcels[parcel.parcel_id] = parcel
+
+    def find(self, parcel_id):
+        """Return the parcel with this id, or None."""
+        return self._parcels.get(parcel_id)
+
+    def parcels_for(self, destination):
+        """Return the parcels going to destination, in the order added."""
+        return [parcel for parcel in self._parcels.values() if parcel.destination == destination]
+
+    def count_by_status(self):
+        """Return {status: number of parcels} for the statuses present in the hub."""
+        counts = {}
+        for parcel in self._parcels.values():
+            counts[parcel.status] = counts.get(parcel.status, 0) + 1
+        return counts
+
+    def total_revenue(self):
+        """Return the sum of charges, not counting RETURNED parcels."""
+        return sum(parcel.charge() for parcel in self._parcels.values()
+                   if parcel.status != "RETURNED")
+
+    def __len__(self):
+        return len(self._parcels)
+
+    def __iter__(self):
+        return iter(self._parcels.values())
+
+    def __repr__(self):
+        return f"Hub({self.name!r}, {len(self)} parcels)"
