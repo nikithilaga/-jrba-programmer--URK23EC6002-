@@ -1,4 +1,6 @@
 """Task 1 - search, sort and route functions for Vaigai Parcel Service."""
+import heapq
+
 
 # AI-assisted (Claude), checked by me
 def binary_search(sorted_items, target):
@@ -74,3 +76,64 @@ def top_k_heaviest(parcels, k):
     # Sort key: heaviest first (negative weight), then smaller id first on equal weight
     ranked = merge_sort(parcels, key=lambda parcel: (-parcel[1], parcel[0]))
     return [parcel_id for parcel_id, _ in ranked[:k]]   # slicing past the end returns all
+
+
+# AI-assisted (Claude), checked by me
+def build_graph(rows):
+    """Return {town: {neighbour: km}} from (town_a, town_b, km) rows; roads go both ways."""
+    graph = {}
+    for town_a, town_b, km in rows:
+        town_a, town_b = town_a.strip(), town_b.strip()
+        distance = _to_number(km)
+        for here, there in ((town_a, town_b), (town_b, town_a)):
+            neighbours = graph.setdefault(here, {})
+            # If the same road is listed twice, keep the shorter distance
+            if there not in neighbours or distance < neighbours[there]:
+                neighbours[there] = distance
+    return graph
+
+
+def _to_number(km):
+    """Convert a km value (number or CSV text) to int when whole, otherwise float."""
+    value = float(km)
+    return int(value) if value.is_integer() else value
+
+
+# AI-assisted (Claude), checked by me
+def shortest_route(graph, start, end):
+    """Return (total_km, [start, ..., end]) by Dijkstra; (None, []) if there is no route."""
+    for town in (start, end):
+        if town not in graph:
+            raise ValueError(f"Unknown town: {town}")
+    if start == end:
+        return (0, [start])
+
+    best_km = {start: 0}                    # shortest distance found so far to each town
+    came_from = {}                          # previous town on that shortest path
+    queue = [(0, start)]                    # min-heap of (distance, town)
+    visited = set()
+
+    while queue:
+        km_so_far, town = heapq.heappop(queue)
+        if town in visited:                 # stale heap entry: a shorter one was already used
+            continue
+        visited.add(town)
+        if town == end:                     # first time end is popped, its distance is final
+            return (km_so_far, _build_path(came_from, start, end))
+        for neighbour, road_km in graph[town].items():
+            new_km = km_so_far + road_km
+            if neighbour not in best_km or new_km < best_km[neighbour]:
+                best_km[neighbour] = new_km
+                came_from[neighbour] = town
+                heapq.heappush(queue, (new_km, neighbour))
+
+    return (None, [])                       # end is in a different, unconnected group
+
+
+def _build_path(came_from, start, end):
+    """Walk back from end to start through came_from and return the path start -> end."""
+    path = [end]
+    while path[-1] != start:
+        path.append(came_from[path[-1]])
+    path.reverse()
+    return path
