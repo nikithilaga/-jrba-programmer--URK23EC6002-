@@ -5,6 +5,14 @@ import re
 MAX_WEIGHT_KG = 30
 PARCEL_ID_PATTERN = re.compile(r"VPS[0-9]{4}")     # "VPS" + exactly 4 digits (0-9 only)
 
+# Allowed status changes are data, not if-else code: one place to read and change them
+NEXT_STATUS = {
+    "BOOKED": "IN_TRANSIT",
+    "IN_TRANSIT": "OUT_FOR_DELIVERY",
+    "OUT_FOR_DELIVERY": "DELIVERED",
+}
+RETURNABLE_STATUSES = {"IN_TRANSIT", "OUT_FOR_DELIVERY"}
+
 
 class InvalidStatusError(Exception):
     """Raised when a parcel is asked to make a status change that is not allowed."""
@@ -55,6 +63,42 @@ class Parcel:
     def charge(self):
         """Return the charge in rupees; every subclass must override this."""
         raise NotImplementedError(f"{type(self).__name__} must define charge()")
+
+    # AI-assisted (Claude), checked by me
+    def advance(self):
+        """Move BOOKED -> IN_TRANSIT -> OUT_FOR_DELIVERY -> DELIVERED; else InvalidStatusError."""
+        next_status = NEXT_STATUS.get(self.status)
+        if next_status is None:                      # DELIVERED and RETURNED have no next step
+            raise InvalidStatusError(f"{self.parcel_id}: cannot advance from {self.status}")
+        self._set_status(next_status)
+
+    def mark_returned(self):
+        """Set RETURNED; allowed only from IN_TRANSIT or OUT_FOR_DELIVERY."""
+        if self.status not in RETURNABLE_STATUSES:
+            raise InvalidStatusError(f"{self.parcel_id}: cannot return a parcel that is {self.status}")
+        self._set_status("RETURNED")
+
+    def _set_status(self, new_status):
+        """Change the status and record it in history (the only place status is changed)."""
+        self.status = new_status
+        self.history.append(new_status)
+
+    # AI-assisted (Claude), checked by me
+    def to_dict(self):
+        """Return the parcel as a dict for JSON export."""
+        return {
+            "parcel_id": self.parcel_id,
+            "sender": self.sender,
+            "destination": self.destination,
+            "service": self.service,
+            "weight_kg": self.weight_kg,             # kept exactly as given (12.0 stays 12.0)
+            "charge": self.charge(),
+        }
+
+    def __repr__(self):
+        """Return e.g. StandardParcel('VPS1001', 'Madurai', 2.5 kg, BOOKED)."""
+        return (f"{type(self).__name__}({self.parcel_id!r}, {self.destination!r}, "
+                f"{self.weight_kg} kg, {self.status})")
 
 
 # AI-assisted (Claude), checked by me
